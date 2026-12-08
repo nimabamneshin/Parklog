@@ -1,0 +1,12 @@
+import { toEn } from './jalali.js';
+import { PLACES } from './places.js';
+export const normName = s => toEn(String(s ?? '')).replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim().toLowerCase();
+export const cleanName = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+const LOCS = PLACES.map((p, i) => ({ id: i + 1, name: p.name, enabled: true, sortOrder: i }));
+const POSS = PLACES.flatMap((p, i) => p.positions.map((n, j) => ({ id: (i + 1) * 1000 + j + 1, locationId: i + 1, name: n, enabled: true, sortOrder: j })));
+export const allLocations = () => LOCS;
+export const allPositions = () => POSS;
+export const listLocations = async () => LOCS;
+export const listPositions = async locId => POSS.filter(p => p.locationId === locId);
+export const getActiveLocations = async () => LOCS;
+export const getActivePositions = async locId => POSS.filter(p => p.locationId === locId);

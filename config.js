@@ -1,0 +1,1 @@
+export const SETUP_CODE_HASH = 'b59e5db45b08ae95fdbd6baacca029444a5d10922e54e4a3619d8f49c1b3fa2b';

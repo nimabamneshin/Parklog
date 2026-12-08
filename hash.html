@@ -1,0 +1,5 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ساخت هش کد راه‌اندازی</title>
+<style>body{font-family:Tahoma,sans-serif;padding:16px;max-width:600px;margin:auto}input,button{width:100%;min-height:48px;font-size:17px;margin:8px 0;padding:8px}button{background:#F57C00;color:#fff;border:0;border-radius:10px}#o{direction:ltr;word-break:break-all;background:#FFF3E0;padding:10px;border-radius:8px;min-height:2em}</style></head><body>
+<h2>ساخت هش کد راه‌اندازی</h2><p>کد جدید را بنویسید، دکمه را بزنید و متن نتیجه را در فایل config.js جای هش قبلی (بین دو علامت ' ') بگذارید. همه‌چیز فقط داخل همین گوشی محاسبه می‌شود.</p>
+<input id="c" placeholder="کد راه‌اندازی جدید"><button id="b">ساخت هش</button><div id="o"></div>
+<script>document.getElementById('b').onclick=async()=>{const t=document.getElementById('c').value.trim();if(!t)return;const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));document.getElementById('o').textContent=[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}</script></body></html>
