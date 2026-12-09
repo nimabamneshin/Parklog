@@ -1,5 +1,6 @@
-import { registerRoute, addMenu, $, esc, toast, modal } from './core.js';
-import { getAll } from './db.js';
+import { registerRoute, addMenu, $, esc, toast, modal, confirmBox } from './core.js';
+import { getAll, put } from './db.js';
+import { requireAdmin } from './auth.js';
 import { offerFile } from './files.js';
 import { normalizeVin } from './targets.js';
 import { fmtDate, fmtTime, fmtDateTime, parseJalali, toFa } from './jalali.js';
@@ -70,7 +71,7 @@ registerRoute('id-reports', {
     const nm = new Map(ops.map(o => [o.id, o.displayName || '']));
     const dup = new Map(); for (const n of nm.values()) if (n) dup.set(n, (dup.get(n) || 0) + 1);
     const label = id => { const n = nm.get(id); return n ? (dup.get(n) > 1 ? `${n} (${id})` : n) : id || ''; };
-    const all = ids.map(x => ({ vin: x.vin, type: x.vehicleType || null, inT: !!x.inTargetList, ts: x.timestamp, opId: x.operatorId, op: label(x.operatorId) }));
+    const all = ids.filter(x => !x.deleted).map(x => ({ id: x.id, rec: x, vin: x.vin, type: x.vehicleType || null, inT: !!x.inTargetList, ts: x.timestamp, opId: x.operatorId, op: label(x.operatorId) }));
     const O = [...new Set(all.map(r => r.opId))].map(id => [id, label(id)]);
     el.innerHTML = `<details class="card" open><summary><b>فیلترها</b></summary>
       <label>شمارهٔ شاسی (بخشی)</label><input id="vin" class="ltr">
@@ -87,13 +88,20 @@ registerRoute('id-reports', {
       let prev = null, h = '';
       for (const r of sorted(rows).slice(0, 300)) {
         if (G.group && gkey(r) !== prev) { prev = gkey(r); h += `<div style="background:var(--ol);padding:6px 10px;border-radius:8px;margin-top:10px;font-weight:700">${esc(prev)}</div>`; }
-        h += `<div class="card"><b class="ltr" style="display:block">${esc(r.vin)}</b>${tl(r.type)} — <b style="color:${r.inT ? '#2E7D32' : '#C62828'}">${resTxt(r)}</b><br><span class="muted">${fmtDateTime(r.ts)} — ${esc(r.op)}</span></div>`;
+        h += `<div class="card"><b class="ltr" style="display:block">${esc(r.vin)}</b>${tl(r.type)} — <b style="color:${r.inT ? '#2E7D32' : '#C62828'}">${resTxt(r)}</b><br><span class="muted">${fmtDateTime(r.ts)} — ${esc(r.op)}</span><div><button class="btn sec" style="margin-top:8px" data-del="${esc(r.id)}">حذف</button></div></div>`;
       }
       $('#list', el).innerHTML = h || '<div class="card">موردی پیدا نشد.</div>';
     };
     ['vin', 'type', 'res', 'op', 'from', 'to', 'group'].forEach(k => { $('#' + k, el).oninput = e => { G[k] = e.target.value; refresh(); }; });
     $('#xl', el).onclick = () => exportXlsx(filt(all));
     $('#pdf', el).onclick = () => printReport(filt(all));
+    $('#list', el).onclick = async e => {
+      const b = e.target.closest('[data-del]'); if (!b) return;
+      const r = all.find(x => x.id === b.dataset.del); if (!r || !(await requireAdmin())) return;
+      if (!(await confirmBox('حذف شناسایی', `<b class="ltr">${esc(r.vin)}</b> — ${fmtDateTime(r.ts)}<br>فقط همین یک شناسایی حذف می‌شود و از «ثبت‌های حذف‌شده» قابل برگرداندن است.`))) return;
+      await put('identifications', { ...r.rec, deleted: true, deletedAt: Date.now() });
+      all.splice(all.indexOf(r), 1); toast('شناسایی حذف شد'); refresh();
+    };
     refresh();
   }
 });

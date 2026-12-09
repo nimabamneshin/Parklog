@@ -1,6 +1,7 @@
 import { routes, menuItems, registerRoute, addMenu, $, esc, go, toast, modal } from './core.js';
 import { openDB, getSetting, setSetting, put } from './db.js';
 import { requireAdmin, changePassword } from './auth.js';
+import { syncTargetsFromSite } from './targets.js';
 
 const soon = n => ({ title: n, render: el => { el.innerHTML = `<div class="card">این بخش در مرحله‌های بعدی ساخته می‌شود.</div>`; } });
 registerRoute('home', {
@@ -73,4 +74,5 @@ window.addEventListener('hashchange', route);
     try { await import(`./${m}.js`); } catch (e) { console.warn('module', m, e); }
   }
   route();
+  syncTargetsFromSite();
 })();

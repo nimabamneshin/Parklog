@@ -65,19 +65,27 @@ registerRoute('vehicle', {
   }
 });
 registerRoute('deleted', {
-  title: 'ثبت‌های حذف‌شده',
+  title: 'ثبت‌های حذف‌شده', admin: true,
   render: async function draw(el) {
-    const d = await loadData(), rows = d.deleted.sort((x, y) => (y.deletedAt || y.timestamp) - (x.deletedAt || x.timestamp));
-    el.innerHTML = rows.length ? rows.slice(0, 300).map(m => `<div class="card"><b class="ltr" style="display:block" data-v="${esc(m.vin)}">${esc(m.vin)}</b>${esc(lbl(m.primaryLocationName, m.secondaryLocationName))}<br><span class="muted">${fmtDateTime(m.timestamp)} — ${esc(d.opLabel(m.operatorId))}</span><div class="row"><button class="btn sec" data-v="${esc(m.vin)}">جزئیات</button><button class="btn" data-undo="${esc(m.id)}">برگرداندن</button></div></div>`).join('') : '<div class="card">ثبت حذف‌شده‌ای نیست.</div>';
+    const [d, idsAll] = await Promise.all([loadData(), getAll('identifications')]);
+    const rows = d.deleted.sort((x, y) => (y.deletedAt || y.timestamp) - (x.deletedAt || x.timestamp));
+    const irows = idsAll.filter(x => x.deleted).sort((x, y) => (y.deletedAt || y.timestamp) - (x.deletedAt || x.timestamp));
+    const reg = rows.slice(0, 300).map(m => `<div class="card"><b class="ltr" style="display:block" data-v="${esc(m.vin)}">${esc(m.vin)}</b>${esc(lbl(m.primaryLocationName, m.secondaryLocationName))}<br><span class="muted">${fmtDateTime(m.timestamp)} — ${esc(d.opLabel(m.operatorId))}</span><div class="row"><button class="btn sec" data-v="${esc(m.vin)}">جزئیات</button><button class="btn" data-undo="${esc(m.id)}">برگرداندن</button></div></div>`).join('') || '<div class="card">ثبت حذف‌شده‌ای نیست.</div>';
+    const idn = irows.slice(0, 300).map(m => `<div class="card"><b class="ltr" style="display:block">${esc(m.vin)}</b>${m.inTargetList ? 'جزو لیست هدف' : 'خارج از لیست هدف'}<br><span class="muted">${fmtDateTime(m.timestamp)} — ${esc(d.opLabel(m.operatorId))}</span><div class="row"><button class="btn" data-undoid="${esc(m.id)}">برگرداندن</button></div></div>`).join('') || '<div class="card">شناسایی حذف‌شده‌ای نیست.</div>';
+    el.innerHTML = `<h3 style="color:var(--od)">ثبت‌ها</h3>${reg}<h3 style="color:var(--od)">شناسایی‌ها</h3>${idn}`;
     el.onclick = async e => {
-      const v = e.target.closest('[data-v]'), u = e.target.closest('[data-undo]');
+      const v = e.target.closest('[data-v]'), u = e.target.closest('[data-undo]'), ui = e.target.closest('[data-undoid]');
+      if (ui) {
+        const m = irows.find(x => x.id === ui.dataset.undoid); if (!m || !(await requireAdmin())) return;
+        await put('identifications', { ...m, deleted: false, deletedAt: null }); toast('شناسایی برگردانده شد'); return draw(el);
+      }
       if (v && !u) { curVin = v.dataset.v; return go('vehicle'); }
       if (!u) return; const m = rows.find(x => x.id === u.dataset.undo); if (!m || !(await requireAdmin())) return;
       await put('movements', { ...m, deleted: false, deletedAt: null }); toast('ثبت برگردانده شد'); draw(el);
     };
   }
 });
-addMenu({ label: 'ثبت‌های حذف‌شده', route: 'deleted', order: 60 });
+addMenu({ label: 'ثبت‌های حذف‌شده', route: 'deleted', admin: true, order: 60 });
 
 const F0 = { cat: 'all', vin: '', type: '', locs: [], pos: '', op: '', from: '', to: '', group: '' };
 let F = { ...F0 };

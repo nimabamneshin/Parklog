@@ -1,7 +1,9 @@
 import { registerRoute, addMenu, $, esc, toast, modal, confirmBox } from './core.js';
-import { getAll, getSetting, openDB } from './db.js';
+import { getAll, getSetting, setSetting, openDB } from './db.js';
+import { requireAdmin } from './auth.js';
+import { buildBackup } from './backup.js';
 import { readText, readBuffer, offerFile, textBlob } from './files.js';
-import { normalizeVin, vinValid, parseType, parseTargetObject, confirmAndApplyTargets } from './targets.js';
+import { normalizeVin, vinValid, parseType, parseTargetObject, confirmAndApplyTargets, syncTargetsFromSite } from './targets.js';
 import { normName, allLocations, allPositions } from './locations.js';
 import { registerFileHandler } from './support.js';
 import { fmtDateTime, versionStamp } from './jalali.js';
@@ -66,7 +68,7 @@ async function convertTargetFile(file) {
   const ver = r.version || versionStamp();
   const o = { schemaVersion: 1, kind: 'target-list', version: ver, vehicles: r.p.vehicles.map(v => ({ vin: v.vin, type: v.type || null })) };
   const m = await modal({ title: 'فایل لیست هدف آماده شد', html: `خودروی معتبر: <b>${r.p.vehicles.length}</b><br>تکراری: ${r.p.duplicate}<br>نامعتبر: ${r.p.invalid}<br>نسخه: <b class="ltr">${esc(ver)}</b>`, buttons: [{ label: 'ذخیره / ارسال فایل', value: 'ok', primary: true }, { label: 'بستن', value: null }] });
-  if (m.v === 'ok') await offerFile('فایل لیست هدف', `vehicle-scan-targets-${ver}.json`, textBlob(JSON.stringify(o)));
+  if (m.v === 'ok') await offerFile('فایل لیست هدف', 'targets.json', textBlob(JSON.stringify(o)));
 }
 
 registerFileHandler('xlsx', f => importTargetFile(f, { mapping: false }).then(ok => ok && toast('لیست هدف بارگذاری شد')).catch(e => toast(e.message, 5000)));
@@ -140,21 +142,61 @@ async function importIdentifyFile(o, file, st) {
 const statHtml = s => `<div class="card"><b class="ltr" style="display:block">${esc(s.name)}</b>` + (s.error ? `<div class="err">${esc(s.error)}</div>`
   : s.kind === 'identify' ? `<span class="muted">فایل شناسایی‌ها</span><br>کل رکوردها: ${s.total} — <b>جدید: ${s.newRec}</b> — تکراری: ${s.dup} — نامعتبر: ${s.invalid}`
   : `<span class="muted">فایل ثبت‌ها</span><br>کل رکوردها: ${s.total} — <b>جدید: ${s.newRec}</b> — تکراری: ${s.dup} — نامعتبر: ${s.invalid}<br>خودروی جدید: ${s.newVeh} — خودرویی که قبلاً بود: ${s.oldVeh}`) + '</div>';
+const txDone = tx => new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+async function deleteBatch(b) {
+  const [movs, vehs, ids] = await Promise.all([getAll('movements'), getAll('vehicles'), getAll('identifications')]);
+  const gone = movs.filter(m => m.sourceBatchId === b.id), goneIds = new Set(gone.map(m => m.id)), goneVins = new Set(gone.map(m => m.vin));
+  const keepVins = new Set(movs.filter(m => !goneIds.has(m.id)).map(m => m.vin));
+  const d = await openDB(), tx = d.transaction(['importBatches', 'movements', 'identifications', 'vehicles'], 'readwrite');
+  gone.forEach(m => tx.objectStore('movements').delete(m.id));
+  ids.filter(x => x.sourceBatchId === b.id).forEach(x => tx.objectStore('identifications').delete(x.id));
+  vehs.filter(v => goneVins.has(v.vin) && !keepVins.has(v.vin)).forEach(v => tx.objectStore('vehicles').delete(v.id));
+  tx.objectStore('importBatches').delete(b.id);
+  await txDone(tx);
+}
+async function resetAll(withTargets) {
+  const snaps = await getSetting('safety_snapshots', []);
+  snaps.unshift({ at: Date.now(), data: await buildBackup() });
+  await setSetting('safety_snapshots', snaps.slice(0, 3));
+  const names = ['vehicles', 'movements', 'operators', 'identifications', 'importBatches'].concat(withTargets ? ['targets'] : []);
+  const d = await openDB(), tx = d.transaction(names.concat('settings'), 'readwrite');
+  names.forEach(n => tx.objectStore(n).clear());
+  if (withTargets) { tx.objectStore('settings').delete('target_list_version'); tx.objectStore('settings').delete('target_list_imported_at'); }
+  await txDone(tx);
+}
 registerRoute('import-operators', {
   title: 'ورود فایل اپراتورها', admin: true,
   render: async el => {
     const draw = async (res = []) => {
       const b = (await getAll('importBatches')).filter(x => x.kind === 'operator-json' || x.kind === 'identify-json').sort((a, c) => c.importedAt - a.importedAt);
       el.innerHTML = `<div class="card"><label>فایل‌های JSON اپراتورها (ثبت‌ها یا شناسایی‌ها، چند فایل همزمان)</label><input type="file" id="f" accept=".json" multiple></div><div id="res">${res.map(statHtml).join('')}</div>
-        <h3 style="color:var(--od)">سابقهٔ ورود فایل‌ها</h3>` + (b.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:100%;font-size:14px"><tr style="background:var(--ol)"><th>فایل</th><th>نوع</th><th>زمان</th><th>اپراتور</th><th>کل</th><th>جدید</th><th>تکراری</th><th>نامعتبر</th><th>خودروی جدید</th></tr>`
-        + b.map(x => `<tr style="border-bottom:1px solid #eee"><td class="ltr">${esc(x.sourceFileName)}</td><td>${x.kind === 'identify-json' ? 'شناسایی' : 'ثبت'}</td><td>${fmtDateTime(x.importedAt)}</td><td class="ltr">${esc(x.sourceOperatorId || '')}</td><td>${x.totalRecords}</td><td>${x.newRecords}</td><td>${x.duplicateRecords}</td><td>${x.invalidRecords}</td><td>${x.newVehicles}</td></tr>`).join('') + '</table></div>' : '<div class="muted">هنوز فایلی وارد نشده است.</div>');
+        <h3 style="color:var(--od)">سابقهٔ ورود فایل‌ها</h3>` + (b.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:100%;font-size:14px"><tr style="background:var(--ol)"><th>فایل</th><th>نوع</th><th>زمان</th><th>اپراتور</th><th>کل</th><th>جدید</th><th>تکراری</th><th>نامعتبر</th><th>خودروی جدید</th><th></th></tr>`
+        + b.map(x => `<tr style="border-bottom:1px solid #eee"><td class="ltr">${esc(x.sourceFileName)}</td><td>${x.kind === 'identify-json' ? 'شناسایی' : 'ثبت'}</td><td>${fmtDateTime(x.importedAt)}</td><td class="ltr">${esc(x.sourceOperatorId || '')}</td><td>${x.totalRecords}</td><td>${x.newRecords}</td><td>${x.duplicateRecords}</td><td>${x.invalidRecords}</td><td>${x.newVehicles}</td><td><button class="btn sec" data-b="${x.id}">حذف</button></td></tr>`).join('') + '</table></div>' : '<div class="muted">هنوز فایلی وارد نشده است.</div>')
+        + '<button class="btn sec" id="rst" style="width:100%;margin-top:18px">پاک‌کردن همهٔ اطلاعات برنامه</button>';
       $('#f', el).onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; draw(await importOperatorFiles(fs)); };
+      el.querySelectorAll('[data-b]').forEach(btn => btn.onclick = async () => {
+        const x = b.find(y => y.id === +btn.dataset.b); if (!x) return;
+        if (!(await confirmBox('حذف رکوردهای این فایل', `<b class="ltr">${esc(x.sourceFileName)}</b><br>${x.newRecords} رکورد وارد‌شده از این فایل حذف می‌شود و سطر سابقه هم پاک می‌شود. ثبت‌هایی که روی همین گوشی ساخته شده‌اند دست نمی‌خورند.`))) return;
+        try { await deleteBatch(x); toast('حذف شد'); draw(); } catch (err) { toast('حذف انجام نشد: ' + (err.message || ''), 5000); }
+      });
+      $('#rst', el).onclick = async () => {
+        const r = await modal({ title: 'پاک‌کردن همهٔ اطلاعات', html: '<p>همهٔ ثبت‌ها، شناسایی‌ها، خودروها، اپراتورها و سابقهٔ ورود فایل‌ها پاک می‌شود. نام این دستگاه، رمز مدیر و شناسهٔ دستگاه می‌ماند. قبل از پاک‌کردن یک نسخهٔ ایمنی ساخته می‌شود.</p><label>لیست هدف هم پاک شود؟</label><select id="t"><option value="0">نه، بماند</option><option value="1">بله، پاک شود</option></select><label>برای ادامه کلمهٔ «حذف» را بنویسید</label><input id="w">', onValidate: v => (v.w.trim() === 'حذف' ? '' : 'کلمهٔ «حذف» را درست بنویسید.') });
+        if (r.v !== 'ok') return;
+        try { await resetAll(r.vals.t === '1'); toast('همهٔ اطلاعات پاک شد', 4000); draw(); } catch (err) { toast('پاک‌کردن انجام نشد: ' + (err.message || ''), 6000); }
+      };
     };
     draw();
   }
 });
 
 let TT = 'list';
+async function removeTargetList() {
+  const d = await openDB(), tx = d.transaction(['targets', 'settings'], 'readwrite');
+  tx.objectStore('targets').clear();
+  tx.objectStore('settings').delete('target_list_version');
+  tx.objectStore('settings').delete('target_list_imported_at');
+  await txDone(tx);
+}
 registerRoute('targets', {
   title: 'مدیریت اهداف',
   render: async function draw(el) {
@@ -162,14 +204,20 @@ registerRoute('targets', {
     const cur = `<div class="card">${ver ? `نسخهٔ فعلی: <b class="ltr">${esc(ver)}</b><br>تعداد خودرو: <b>${n}</b><br><span class="muted">${at ? fmtDateTime(at) : ''}</span>` : 'هنوز لیست هدفی بارگذاری نشده است.'}</div>`;
     el.innerHTML = `<div class="row" style="margin-top:0"><button class="btn ${TT === 'list' ? '' : 'sec'}" data-t="list">لیست اهداف</button><button class="btn ${TT === 'conv' ? '' : 'sec'}" data-t="conv">تبدیل لیست</button></div>` + cur
       + (TT === 'list'
-        ? `<div class="card"><label>بارگذاری لیست (Excel، CSV، TXT یا JSON)</label><input type="file" id="f" accept=".xlsx,.xls,.csv,.txt,.json"><p class="muted">لیست جدید، لیست قبلی را کامل جایگزین می‌کند.</p></div><button class="btn" id="out" ${n ? '' : 'disabled'}>ذخیره / ارسال فایل لیست برای اپراتورها</button>`
-        : `<div class="card"><b>تبدیل Excel به فایل لیست هدف</b><p class="muted">فایل Excel یا CSV را انتخاب کنید تا یک فایل لیست هدف (JSON) ساخته شود که می‌توانید در مخزن GitHub بگذارید. لیست همین گوشی تغییر نمی‌کند.</p><input type="file" id="cf" accept=".xlsx,.xls,.csv,.txt"></div>`);
+        ? `<div class="card"><label>بارگذاری لیست (Excel، CSV، TXT یا JSON)</label><input type="file" id="f" accept=".xlsx,.xls,.csv,.txt,.json"></div><div class="row"><button class="btn" id="sync">به‌روزرسانی از سایت</button><button class="btn sec" id="out" ${n ? '' : 'disabled'}>ذخیره / ارسال فایل لیست</button></div><button class="btn sec" id="del" style="width:100%;margin-top:10px" ${n ? '' : 'disabled'}>حذف نسخهٔ فعلی</button>`
+        : `<div class="card"><label>فایل Excel یا CSV</label><input type="file" id="cf" accept=".xlsx,.xls,.csv,.txt"></div>`);
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { TT = b.dataset.t; draw(el); });
     if (TT === 'list') {
       $('#f', el).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { if (await importTargetFile(f, { mapping: true })) { toast('لیست هدف بارگذاری شد'); draw(el); } } catch (err) { toast(err.message || 'فایل خوانده نشد.', 5000); } };
+      $('#sync', el).onclick = async () => { await syncTargetsFromSite({ manual: true }); draw(el); };
       $('#out', el).onclick = async () => {
         const t = await getAll('targets'), o = { schemaVersion: 1, kind: 'target-list', version: ver, vehicles: t.map(x => ({ vin: x.vin, type: x.vehicleType || null })) };
-        await offerFile('فایل لیست هدف', `vehicle-scan-targets-${ver}.json`, textBlob(JSON.stringify(o)));
+        await offerFile('فایل لیست هدف', 'targets.json', textBlob(JSON.stringify(o)));
+      };
+      $('#del', el).onclick = async () => {
+        if (!(await requireAdmin())) return;
+        if (!(await confirmBox('حذف نسخهٔ فعلی', `لیست هدف نسخهٔ <b class="ltr">${esc(ver)}</b> با ${n} خودرو حذف می‌شود. ثبت‌ها و شناسایی‌های قبلی تغییر نمی‌کنند.`))) return;
+        try { await removeTargetList(); toast('لیست هدف حذف شد'); draw(el); } catch (err) { toast('حذف انجام نشد: ' + (err.message || ''), 5000); }
       };
     } else {
       $('#cf', el).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await convertTargetFile(f); } catch (err) { toast(err.message || 'فایل خوانده نشد.', 5000); } };

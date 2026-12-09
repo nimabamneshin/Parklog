@@ -16,7 +16,8 @@ registerRoute('stats', {
     $('#today', el).onclick = () => draw(el);
     const out = $('#out', el);
     if (a == null) { out.innerHTML = '<div class="card err">تاریخ را مثل ۱۴۰۵/۰۹/۱۷ بنویسید.</div>'; return; }
-    const [mv, ids, tg, ops] = await Promise.all([getAll('movements'), getAll('identifications'), getAll('targets'), getAll('operators')]);
+    const [mv, ids0, tg, ops] = await Promise.all([getAll('movements'), getAll('identifications'), getAll('targets'), getAll('operators')]);
+    const ids = ids0.filter(x => !x.deleted);
     const live = mv.filter(x => !x.deleted), m = live.filter(x => x.timestamp >= a && x.timestamp <= b), q = ids.filter(x => x.timestamp >= a && x.timestamp <= b);
     const opName = new Map(ops.map(o => [o.id, o.displayName || o.id])), opl = id => opName.get(id) || id;
     const regs = m.length, inT = m.filter(x => x.inTargetList).length, iN = q.length, iIn = q.filter(x => x.inTargetList).length;

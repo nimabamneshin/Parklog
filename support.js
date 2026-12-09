@@ -29,7 +29,7 @@ export async function buildOperatorExport() {
 }
 export async function buildIdentifyExport() {
   const id = await getSetting('device_operator_id'), name = await getSetting('device_operator_name', '');
-  const items = (await getAll('identifications')).filter(m => m.operatorId === id).sort((a, b) => a.timestamp - b.timestamp);
+  const items = (await getAll('identifications')).filter(m => m.operatorId === id && !m.deleted).sort((a, b) => a.timestamp - b.timestamp);
   const o = { schemaVersion: 1, format: 'bamneshin-identify-export', exportedAt: Date.now(), operatorId: id, operatorName: name, targetListVersion: await getSetting('target_list_version', ''), recordCount: items.length,
     identifications: items.map(m => ({ id: m.id, vin: m.vin, vehicleType: m.vehicleType || null, timestamp: m.timestamp, operatorId: m.operatorId, inTargetList: !!m.inTargetList })) };
   return { id, o };

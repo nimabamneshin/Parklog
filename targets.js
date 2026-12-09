@@ -1,6 +1,6 @@
 import { getSetting, openDB, get } from './db.js';
 import { toEn, versionStamp } from './jalali.js';
-import { confirmBox } from './core.js';
+import { confirmBox, toast } from './core.js';
 export function normalizeVin(s) { return toEn(String(s ?? '')).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 export const vinValid = v => v.length >= 5 && v.length <= 25;
 export function parseType(s) {
@@ -27,11 +27,11 @@ export function parseTargetObject(o) {
   if (!o || o.kind !== 'target-list' || !Array.isArray(o.vehicles)) throw new Error('فایل لیست هدف معتبر نیست.');
   const r = collect(o.vehicles.map(v => [v?.vin, v?.type])); r.version = o.version ? String(o.version) : null; return r;
 }
-export async function confirmAndApplyTargets(p, { fileName = '', version } = {}) {
+export async function confirmAndApplyTargets(p, { fileName = '', version, silent = false } = {}) {
   version = version || p.version || versionStamp();
   const old = await getSetting('target_list_version');
-  if (!p.vehicles.length) { await confirmBox('لیست هدف', 'هیچ شمارهٔ معتبری در فایل پیدا نشد.'); return false; }
-  const ok = await confirmBox('بارگذاری لیست هدف', `خودروی معتبر: ${p.vehicles.length}<br>تکراری: ${p.duplicate}<br>نامعتبر: ${p.invalid}<br>نسخه: <span class="ltr">${version}</span>` + (old ? `<br><br><b>لیست قبلی (${old}) کاملاً جایگزین می‌شود.</b> ثبت‌های قبلی تغییر نمی‌کنند.` : ''));
+  if (!p.vehicles.length) { if (!silent) await confirmBox('لیست هدف', 'هیچ شمارهٔ معتبری در فایل پیدا نشد.'); return false; }
+  const ok = silent || await confirmBox('بارگذاری لیست هدف', `خودروی معتبر: ${p.vehicles.length}<br>تکراری: ${p.duplicate}<br>نامعتبر: ${p.invalid}<br>نسخه: <span class="ltr">${version}</span>` + (old ? `<br><br><b>لیست قبلی (${old}) کاملاً جایگزین می‌شود.</b> ثبت‌های قبلی تغییر نمی‌کنند.` : ''));
   if (!ok) return false;
   const now = Date.now(), d = await openDB(), tx = d.transaction(['targets', 'settings', 'importBatches'], 'readwrite');
   const T = tx.objectStore('targets'); T.clear();
@@ -43,3 +43,15 @@ export async function confirmAndApplyTargets(p, { fileName = '', version } = {})
 }
 export const hasTargetList = async () => !!(await getSetting('target_list_version'));
 export const findTarget = vin => get('targets', vin);
+export async function syncTargetsFromSite({ manual = false } = {}) {
+  try {
+    const r = await fetch('targets.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) { if (manual) toast('فایل targets.json در سایت پیدا نشد.', 4000); return false; }
+    const p = parseTargetObject(await r.json()), cur = await getSetting('target_list_version');
+    if (!p.vehicles.length) { if (manual) toast('فایل لیست خالی است.', 4000); return false; }
+    if (cur && (!p.version || p.version <= cur)) { if (manual) toast('لیست شما به‌روز است.', 3000); return false; }
+    const ok = await confirmAndApplyTargets(p, { fileName: 'targets.json', version: p.version || undefined, silent: true });
+    if (ok) toast('لیست هدف به‌روز شد (' + p.vehicles.length + ' خودرو)', 4500);
+    return ok;
+  } catch { if (manual) toast('اتصال به سایت ممکن نیست.', 4000); return false; }
+}
