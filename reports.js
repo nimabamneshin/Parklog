@@ -1,6 +1,6 @@
-import { registerRoute, addMenu, $, esc, go, toast, modal, confirmBox } from './core.js';
-import { requireAdmin } from './auth.js';
-import { getAll, put } from './db.js';
+// مرحله ۵: جستجو و تاریخچه، گزارش‌ها، خروجی Excel و PDF/چاپ
+import { registerRoute, addMenu, $, esc, go, toast, modal } from './core.js';
+import { getAll } from './db.js';
 import { offerFile } from './files.js';
 import { normalizeVin } from './targets.js';
 import { allLocations, allPositions } from './locations.js';
@@ -12,21 +12,19 @@ const loadXlsx = () => new Promise(r => {
   const s = document.createElement('script'); s.src = 'xlsx.full.min.js'; s.onload = () => r(window.XLSX || null); s.onerror = () => r(null); document.head.appendChild(s);
 });
 async function loadData() {
-  const [allMovs, targets, ops] = await Promise.all([getAll('movements'), getAll('targets'), getAll('operators')]);
-  const movs = allMovs.filter(m => !m.deleted), deleted = allMovs.filter(m => m.deleted);
+  const [movs, targets, ops] = await Promise.all([getAll('movements'), getAll('targets'), getAll('operators')]);
   const opName = new Map(ops.map(o => [o.id, o.displayName || '']));
-  const dupNames = new Map(); for (const n of opName.values()) if (n) dupNames.set(n, (dupNames.get(n) || 0) + 1);
-
-  const opLabel = id => { const n = opName.get(id); return n ? (dupNames.get(n) > 1 ? `${n} (${id})` : n) : id || ''; };
+  const opLabel = id => (opName.get(id) ? `${opName.get(id)} (${id})` : id || '');
   const hist = new Map(); for (const m of movs) (hist.get(m.vin) || hist.set(m.vin, []).get(m.vin)).push(m);
   for (const a of hist.values()) a.sort((x, y) => y.timestamp - x.timestamp);
   const tmap = new Map(targets.map(t => [t.vin, t]));
-  return { movs, deleted, targets, hist, tmap, opLabel };
+  return { movs, targets, hist, tmap, opLabel };
 }
 
+// ---------- جستجو و جزئیات ----------
 let curVin = null;
 registerRoute('search', {
-  title: 'جستجو و تاریخچه',
+  title: 'جستجو و تاریخچه', admin: true,
   render: el => {
     el.innerHTML = `<div class="card"><label>بخشی از شمارهٔ شاسی (حداقل ۳ کاراکتر)</label><input id="q" class="ltr" autocomplete="off"></div><div id="res"></div>`;
     const res = $('#res', el); let tm;
@@ -44,50 +42,19 @@ registerRoute('search', {
   }
 });
 registerRoute('vehicle', {
-  title: 'جزئیات خودرو',
-  render: async function draw(el) {
+  title: 'جزئیات خودرو', admin: true,
+  render: async el => {
     const d = await loadData(), a = d.hist.get(curVin) || [], t = d.tmap.get(curVin), last = a[0];
-    const gone = d.deleted.filter(m => m.vin === curVin).sort((x, y) => y.timestamp - x.timestamp), type = last?.vehicleType || t?.vehicleType;
-    const info = m => `<b>${esc(lbl(m.primaryLocationName, m.secondaryLocationName))}</b><br>${fmtDateTime(m.timestamp)}<br>اپراتور: ${esc(d.opLabel(m.operatorId))}<br>در لیست هدف هنگام ثبت: ${m.inTargetList ? 'بله' : 'خیر'}${m.notes ? `<br>توضیحات: ${esc(m.notes)}` : ''}`;
+    const type = last?.vehicleType || t?.vehicleType;
     el.innerHTML = `<button class="btn sec" id="bk">← بازگشت</button><div class="card"><b class="ltr" style="display:block;font-size:19px">${esc(curVin)}</b>نوع: ${tl(type)}<br>لیست هدف (فعلی): <b>${t ? 'بله' : 'خیر'}</b><br>تعداد ثبت‌ها: <b>${toFa(a.length)}</b></div>`
-      + (last ? `<div class="card" style="border:3px solid var(--o);background:#FFF3E0"><div class="muted">آخرین موقعیت</div><b style="font-size:19px">${esc(lbl(last.primaryLocationName, last.secondaryLocationName))}</b><br>${fmtDateTime(last.timestamp)}</div>` : '<div class="card">این خودرو الان ثبت فعالی ندارد.</div>')
-      + (a.length ? '<h3 style="color:var(--od)">تاریخچهٔ کامل</h3>' + a.map(m => `<div class="card">${info(m)}<button class="btn sec" style="margin-top:8px" data-del="${esc(m.id)}">حذف این ثبت</button></div>`).join('') : '')
-      + (gone.length ? '<h3 style="color:#C62828">ثبت‌های حذف‌شدهٔ این خودرو</h3>' + gone.map(m => `<div class="card" style="opacity:.75">${info(m)}<button class="btn sec" style="margin-top:8px" data-undo="${esc(m.id)}">برگرداندن</button></div>`).join('') : '');
+      + (last ? `<div class="card" style="border:3px solid var(--o);background:#FFF3E0"><div class="muted">آخرین موقعیت</div><b style="font-size:19px">${esc(lbl(last.primaryLocationName, last.secondaryLocationName))}</b><br>${fmtDateTime(last.timestamp)}</div>` : '<div class="card">این خودرو در لیست هدف است ولی هنوز ثبت نشده.</div>')
+      + (a.length ? '<h3 style="color:var(--od)">تاریخچهٔ کامل</h3>' + a.map(m => `<div class="card"><b>${esc(lbl(m.primaryLocationName, m.secondaryLocationName))}</b><br>${fmtDateTime(m.timestamp)}<br>اپراتور: ${esc(d.opLabel(m.operatorId))}<br>در لیست هدف هنگام ثبت: ${m.inTargetList ? 'بله' : 'خیر'}${m.notes ? `<br>توضیحات: ${esc(m.notes)}` : ''}</div>`).join('') : '');
     $('#bk', el).onclick = () => history.length > 1 ? history.back() : go('search');
-    el.onclick = async e => {
-      const b = e.target.closest('[data-del],[data-undo]'); if (!b) return;
-      const isDel = !!b.dataset.del, m = (isDel ? a : gone).find(x => x.id === (b.dataset.del || b.dataset.undo)); if (!m) return;
-      if (!(await requireAdmin())) return;
-      if (isDel && !(await confirmBox('حذف این ثبت', `<b>${esc(lbl(m.primaryLocationName, m.secondaryLocationName))}</b> — ${fmtDateTime(m.timestamp)}<br>فقط همین یک ثبت حذف می‌شود و بقیهٔ ثبت‌ها و گزارش دست نمی‌خورد. از «ثبت‌های حذف‌شده» می‌توانید برگردانید.`))) return;
-      await put('movements', isDel ? { ...m, deleted: true, deletedAt: Date.now() } : { ...m, deleted: false, deletedAt: null });
-      toast(isDel ? 'ثبت حذف شد' : 'ثبت برگردانده شد'); draw(el);
-    };
   }
 });
-registerRoute('deleted', {
-  title: 'ثبت‌های حذف‌شده', admin: true,
-  render: async function draw(el) {
-    const [d, idsAll] = await Promise.all([loadData(), getAll('identifications')]);
-    const rows = d.deleted.sort((x, y) => (y.deletedAt || y.timestamp) - (x.deletedAt || x.timestamp));
-    const irows = idsAll.filter(x => x.deleted).sort((x, y) => (y.deletedAt || y.timestamp) - (x.deletedAt || x.timestamp));
-    const reg = rows.slice(0, 300).map(m => `<div class="card"><b class="ltr" style="display:block" data-v="${esc(m.vin)}">${esc(m.vin)}</b>${esc(lbl(m.primaryLocationName, m.secondaryLocationName))}<br><span class="muted">${fmtDateTime(m.timestamp)} — ${esc(d.opLabel(m.operatorId))}</span><div class="row"><button class="btn sec" data-v="${esc(m.vin)}">جزئیات</button><button class="btn" data-undo="${esc(m.id)}">برگرداندن</button></div></div>`).join('') || '<div class="card">ثبت حذف‌شده‌ای نیست.</div>';
-    const idn = irows.slice(0, 300).map(m => `<div class="card"><b class="ltr" style="display:block">${esc(m.vin)}</b>${m.inTargetList ? 'جزو لیست هدف' : 'خارج از لیست هدف'}<br><span class="muted">${fmtDateTime(m.timestamp)} — ${esc(d.opLabel(m.operatorId))}</span><div class="row"><button class="btn" data-undoid="${esc(m.id)}">برگرداندن</button></div></div>`).join('') || '<div class="card">شناسایی حذف‌شده‌ای نیست.</div>';
-    el.innerHTML = `<h3 style="color:var(--od)">ثبت‌ها</h3>${reg}<h3 style="color:var(--od)">شناسایی‌ها</h3>${idn}`;
-    el.onclick = async e => {
-      const v = e.target.closest('[data-v]'), u = e.target.closest('[data-undo]'), ui = e.target.closest('[data-undoid]');
-      if (ui) {
-        const m = irows.find(x => x.id === ui.dataset.undoid); if (!m || !(await requireAdmin())) return;
-        await put('identifications', { ...m, deleted: false, deletedAt: null }); toast('شناسایی برگردانده شد'); return draw(el);
-      }
-      if (v && !u) { curVin = v.dataset.v; return go('vehicle'); }
-      if (!u) return; const m = rows.find(x => x.id === u.dataset.undo); if (!m || !(await requireAdmin())) return;
-      await put('movements', { ...m, deleted: false, deletedAt: null }); toast('ثبت برگردانده شد'); draw(el);
-    };
-  }
-});
-addMenu({ label: 'ثبت‌های حذف‌شده', route: 'deleted', admin: true, order: 60 });
 
-const F0 = { cat: 'all', vin: '', type: '', locs: [], pos: '', op: '', from: '', to: '', group: '' };
+// ---------- گزارش‌ها ----------
+const F0 = { cat: 'all', vin: '', type: '', loc: '', pos: '', op: '', from: '', to: '', group: '' };
 let F = { ...F0 };
 const CATS = [['all', 'همه'], ['tr', 'هدف ثبت‌شده'], ['tu', 'هدف ثبت‌نشده'], ['out', 'خارج از لیست هدف']];
 function buildRows(d) {
@@ -98,9 +65,9 @@ function buildRows(d) {
 }
 const inCat = (r, c) => c === 'all' || (c === 'tr' && r.inT && r.reg) || (c === 'tu' && r.inT && !r.reg) || (c === 'out' && !r.inT);
 function filt(rows, ignoreCat) {
-  const q = normalizeVin(F.vin), from = F.from ? parseJalali(F.from) : null, to = F.to ? parseJalali(F.to, true) : null, needReg = F.locs.length || F.pos || F.op || from != null || to != null;
+  const q = normalizeVin(F.vin), from = F.from ? parseJalali(F.from) : null, to = F.to ? parseJalali(F.to, true) : null, needReg = F.loc || F.pos || F.op || from != null || to != null;
   return rows.filter(r => (ignoreCat || inCat(r, F.cat)) && (!q || r.vin.includes(q)) && (!F.type || r.type === F.type) && (!needReg || r.reg)
-    && (!F.locs.length || F.locs.includes(r.loc)) && (!F.pos || r.pos === F.pos) && (!F.op || r.opId === F.op) && (from == null || r.ts >= from) && (to == null || r.ts <= to));
+    && (!F.loc || r.loc === F.loc) && (!F.pos || r.pos === F.pos) && (!F.op || r.opId === F.op) && (from == null || r.ts >= from) && (to == null || r.ts <= to));
 }
 const gkey = r => !F.group ? '' : !r.reg ? 'ثبت‌نشده' : F.group === 'type' ? tl(r.type) : F.group === 'loc' ? r.loc : F.group === 'pos' ? lbl(r.loc, r.pos) : r.op;
 function sorted(rows) { return rows.slice().sort((a, b) => (F.group ? gkey(a).localeCompare(gkey(b), 'fa') : 0) || b.ts - a.ts); }
@@ -121,7 +88,7 @@ async function exportXlsx(rows, d, tag = '') {
   const ws2 = X.utils.aoa_to_sheet(h2); ws2['!cols'] = h2[0].map(() => ({ wch: 18 })); ws2['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: h2.length - 1, c: 8 } }) };
   const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; X.utils.book_append_sheet(wb, ws, 'گزارش'); X.utils.book_append_sheet(wb, ws3, 'خلاصه'); X.utils.book_append_sheet(wb, ws2, 'تاریخچهٔ کامل');
   const buf = X.write(wb, { type: 'array', bookType: 'xlsx' });
-  await offerFile('گزارش Excel', `vehicle-scan-report${tag ? '-' + tag : ''}-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  await offerFile('گزارش Excel', `bamneshin-report${tag ? '-' + tag : ''}-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 function printReport(rows) {
   let st = document.getElementById('printStyle');
@@ -130,7 +97,7 @@ function printReport(rows) {
   let pa = $('#printArea'); if (!pa) { pa = document.createElement('div'); pa.id = 'printArea'; document.body.appendChild(pa); }
   const g = !!F.group, cat = CATS.find(c => c[0] === F.cat)[1]; let prev = null, body = '';
   for (const r of sorted(rows)) { if (g && gkey(r) !== prev) { prev = gkey(r); body += `<tr class="gh"><td colspan="${cols.length}">${esc(prev)}</td></tr>`; } body += '<tr>' + cells(r).map((c, i) => `<td${i === 0 ? ' dir="ltr"' : ''}>${esc(c)}</td>`).join('') + '</tr>'; }
-  pa.innerHTML = `<h2 style="color:#E65100;margin:0 0 4px">گزارش خودروها</h2><div style="margin-bottom:8px">دسته: ${esc(cat)} — تعداد: ${toFa(rows.length)} — تاریخ تهیه: ${fmtDateTime(Date.now())}</div><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${statsHtml(statRows(stats(rows)))}`;
+  pa.innerHTML = `<h2 style="color:#E65100;margin:0 0 4px">بام‌نشین | گزارش خودروها</h2><div style="margin-bottom:8px">دسته: ${esc(cat)} — تعداد: ${toFa(rows.length)} — تاریخ تهیه: ${fmtDateTime(Date.now())}</div><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${statsHtml(statRows(stats(rows)))}`;
   setTimeout(() => window.print(), 150);
 }
 registerRoute('reports', {
@@ -145,7 +112,7 @@ registerRoute('reports', {
     el.innerHTML = `<div id="cats" class="row" style="flex-wrap:wrap"></div><details class="card" open><summary><b>فیلترها</b></summary>
       <label>شمارهٔ شاسی (بخشی)</label><input id="vin" class="ltr">
       <label>نوع خودرو</label><select id="type"><option value="">همه</option><option value="shahin">شاهین</option><option value="quick">کوییک</option></select>
-      <label>محل اصلی (می‌توانید چند مورد انتخاب کنید)</label><div class="card" style="max-height:230px;overflow:auto"><label class="chk"><input type="checkbox" id="locAll" checked>همه</label>${L.map(x => `<label class="chk"><input type="checkbox" class="locCb" value="${esc(x)}">${esc(x)}</label>`).join('')}</div><label>موقعیت فرعی</label>${sel('pos', P, 'همه')}<label>اپراتور</label>${sel('op', O, 'همه')}
+      <label>محل اصلی</label>${sel('loc', L, 'همه')}<label>موقعیت فرعی</label>${sel('pos', P, 'همه')}<label>اپراتور</label>${sel('op', O, 'همه')}
       <label>از تاریخ (مثل ۱۴۰۵/۰۹/۰۱)</label><input id="from"><label>تا تاریخ</label><input id="to">
       <label>گروه‌بندی</label><select id="group"><option value="">بدون</option><option value="type">نوع خودرو</option><option value="loc">محل اصلی</option><option value="pos">موقعیت فرعی</option><option value="op">اپراتور</option></select></details>
       <div class="row"><button class="btn" id="xl">Excel (انتخاب فهرست)</button><button class="btn" id="pdf">PDF / چاپ</button></div><div id="cnt" class="muted" style="margin:8px 0"></div><div id="stats"></div><div id="list"></div>`;
@@ -164,17 +131,15 @@ registerRoute('reports', {
       $('#list', el).innerHTML = h || '<div class="card">موردی پیدا نشد.</div>';
       $('#list', el).querySelectorAll('[data-v]').forEach(c => c.onclick = () => { curVin = c.dataset.v; go('vehicle'); });
     };
-    const syncLocs = () => { F.locs = [...el.querySelectorAll('.locCb:checked')].map(c => c.value); $('#locAll', el).checked = !F.locs.length; refresh(); };
-    el.querySelectorAll('.locCb').forEach(c => c.onchange = syncLocs);
-    $('#locAll', el).onchange = e => { if (e.target.checked) { el.querySelectorAll('.locCb').forEach(c => c.checked = false); F.locs = []; refresh(); } else e.target.checked = !F.locs.length; };
-    ['vin', 'type', 'pos', 'op', 'from', 'to', 'group'].forEach(k => { $('#' + k, el).oninput = e => { F[k] = e.target.value; refresh(); }; });
+    ['vin', 'type', 'loc', 'pos', 'op', 'from', 'to', 'group'].forEach(k => { $('#' + k, el).oninput = e => { F[k] = e.target.value; refresh(); }; });
     $('#xl', el).onclick = async () => { const k = await askExport(F.cat === 'all' ? 'all' : F.cat); if (!k) return; exportXlsx(pickRows(filt(all, true), k), d, k); }; $('#pdf', el).onclick = () => printReport(filt(all, false));
     refresh();
   }
 });
-addMenu({ label: 'جستجو و تاریخچه', route: 'search', order: 30 });
+addMenu({ label: 'جستجو و تاریخچه', route: 'search', admin: true, order: 30 });
 addMenu({ label: 'گزارش‌ها', route: 'reports', admin: true, order: 40 });
 
+// ---------- آمار (بر اساس وضعیت فعلی لیست هدف) ----------
 function stats(rows) {
   const z = () => ({ reg: 0, regIn: 0, regOut: 0, unreg: 0 }), add = (o, r) => { if (r.reg) { o.reg++; r.inT ? o.regIn++ : o.regOut++; } else o.unreg++; };
   const st = { ...z(), targets: 0, byType: new Map(), byLoc: new Map() };
@@ -196,6 +161,7 @@ function statsHtml(sr) {
     : `<tr>${r.map((c, i) => `<td style="padding:4px;border:1px solid #ddd;${i ? 'text-align:center' : ''}">${typeof c === 'number' ? toFa(c) : esc(c)}</td>`).join('')}</tr>`).join('') + '</table>';
 }
 
+// ---------- استعلام فهرست‌ها: هدف ثبت‌شده / هدف ثبت‌نشده / خارج از هدف ----------
 let LC = 'tr';
 const LCATS = [['tr', 'هدف ثبت‌شده'], ['tu', 'هدف ثبت‌نشده'], ['out', 'خارج از لیست هدف']];
 registerRoute('lists', {
@@ -221,13 +187,14 @@ registerRoute('lists', {
       const picks = key === 'reg' ? ['tr', 'out'] : key === 'all' ? ['tr', 'out', 'tu'] : [key];
       for (const c of picks) sheet(LCATS.find(x => x[0] === c)[1], all.filter(r => inCat(r, c)));
       const w3 = X.utils.aoa_to_sheet(statRows(stats(all.filter(r => picks.some(c => inCat(r, c)))))); w3['!cols'] = [{ wch: 36 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }]; X.utils.book_append_sheet(wb, w3, 'خلاصه');
-      await offerFile('فهرست‌ها (Excel)', `vehicle-scan-lists-${key}-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      await offerFile('فهرست‌ها (Excel)', `bamneshin-lists-${key}-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     };
     refresh();
   }
 });
 addMenu({ label: 'استعلام فهرست‌ها', route: 'lists', admin: true, order: 35 });
 
+// ---------- انتخاب فهرست برای خروجی Excel ----------
 const EXP = [['reg', 'هدف ثبت‌شده + خارج از لیست (ثبت‌شده‌ها، با هم)'], ['tr', 'فقط هدف ثبت‌شده'], ['out', 'فقط خارج از لیست هدف'], ['tu', 'فقط هدف ثبت‌نشده'], ['all', 'همه (هر سه فهرست)']];
 async function askExport(def) {
   const r = await modal({ title: 'خروجی Excel: کدام فهرست؟', html: `<select id="k">${EXP.map(([v, n]) => `<option value="${v}" ${v === def ? 'selected' : ''}>${n}</option>`).join('')}</select>` });
