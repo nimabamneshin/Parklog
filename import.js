@@ -1,6 +1,5 @@
 import { registerRoute, addMenu, $, esc, toast, modal, confirmBox } from './core.js';
 import { getAll, getSetting, setSetting, openDB } from './db.js';
-import { requireAdmin } from './auth.js';
 import { buildBackup } from './backup.js';
 import { readText, readBuffer, offerFile, textBlob } from './files.js';
 import { normalizeVin, vinValid, parseType, parseTargetObject, confirmAndApplyTargets, syncTargetsFromSite } from './targets.js';
@@ -215,7 +214,6 @@ registerRoute('targets', {
         await offerFile('فایل لیست هدف', 'targets.json', textBlob(JSON.stringify(o)));
       };
       $('#del', el).onclick = async () => {
-        if (!(await requireAdmin())) return;
         if (!(await confirmBox('حذف نسخهٔ فعلی', `لیست هدف نسخهٔ <b class="ltr">${esc(ver)}</b> با ${n} خودرو حذف می‌شود. ثبت‌ها و شناسایی‌های قبلی تغییر نمی‌کنند.`))) return;
         try { await removeTargetList(); toast('لیست هدف حذف شد'); draw(el); } catch (err) { toast('حذف انجام نشد: ' + (err.message || ''), 5000); }
       };
