@@ -2,10 +2,10 @@ import { registerRoute, addMenu, $, esc, go, toast, modal, confirmBox } from './
 import { requireAdmin } from './auth.js';
 import { bindDate } from './datepick.js';
 import { getAll, put } from './db.js';
-import { offerFile } from './files.js';
+import { offerFile, printHtml } from './files.js';
 import { normalizeVin } from './targets.js';
 import { allLocations, allPositions } from './locations.js';
-import { fmtDate, fmtTime, fmtDateTime, parseJalali, toFa } from './jalali.js';
+import { fmtDate, fmtTime, fmtDateTime, parseJalali, toFa, dayStamp } from './jalali.js';
 const TL = { shahin: 'شاهین', quick: 'کوییک' }, tl = t => TL[t] || '—';
 const lbl = (l, p) => l + (p ? ' ‹ ' + p : '');
 const loadXlsx = () => new Promise(r => {
@@ -120,7 +120,7 @@ async function exportXlsx(rows, d, tag = '') {
   const ws2 = X.utils.aoa_to_sheet(h2); ws2['!cols'] = h2[0].map(() => ({ wch: 18 })); ws2['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: h2.length - 1, c: 8 } }) };
   const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; X.utils.book_append_sheet(wb, ws, 'گزارش'); X.utils.book_append_sheet(wb, ws3, 'خلاصه'); X.utils.book_append_sheet(wb, ws2, 'تاریخچهٔ کامل');
   const buf = X.write(wb, { type: 'array', bookType: 'xlsx' });
-  await offerFile('گزارش Excel', `vehicle-scan-report${tag ? '-' + tag : ''}-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  await offerFile('گزارش Excel', `gozaresh-scan-${dayStamp()}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 function printReport(rows) {
   let st = document.getElementById('printStyle');
@@ -130,7 +130,7 @@ function printReport(rows) {
   const g = !!F.group, cat = CATS.find(c => c[0] === F.cat)[1]; let prev = null, body = '';
   for (const r of sorted(rows)) { if (g && gkey(r) !== prev) { prev = gkey(r); body += `<tr class="gh"><td colspan="${cols.length}">${esc(prev)}</td></tr>`; } body += '<tr>' + cells(r).map((c, i) => `<td${i === 0 ? ' dir="ltr"' : ''}>${esc(c)}</td>`).join('') + '</tr>'; }
   pa.innerHTML = `<h2 style="color:#E65100;margin:0 0 4px">گزارش خودروها</h2><div style="margin-bottom:8px">دسته: ${esc(cat)} — تعداد: ${toFa(rows.length)} — تاریخ تهیه: ${fmtDateTime(Date.now())}</div><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${statsHtml(statRows(stats(rows)))}`;
-  setTimeout(() => window.print(), 150);
+  printHtml();
 }
 registerRoute('reports', {
   title: 'گزارش‌ها', admin: true,
@@ -221,7 +221,7 @@ registerRoute('lists', {
       const picks = key === 'reg' ? ['tr', 'out'] : key === 'all' ? ['tr', 'out', 'tu'] : [key];
       for (const c of picks) sheet(LCATS.find(x => x[0] === c)[1], all.filter(r => inCat(r, c)));
       const w3 = X.utils.aoa_to_sheet(statRows(stats(all.filter(r => picks.some(c => inCat(r, c)))))); w3['!cols'] = [{ wch: 36 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 }]; X.utils.book_append_sheet(wb, w3, 'خلاصه');
-      await offerFile('فهرست‌ها (Excel)', `vehicle-scan-lists-${key}-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      await offerFile('فهرست‌ها (Excel)', `gozaresh-scan-${dayStamp()}.xlsx`, new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     };
     refresh();
   }

@@ -1,7 +1,7 @@
 import { registerRoute, addMenu, routes, $, esc, toast, modal, confirmBox } from './core.js';
 import { getAll, getSetting, setSetting, openDB } from './db.js';
 import { readText, offerFile, textBlob } from './files.js';
-import { fmtDateTime, versionStamp, toFa } from './jalali.js';
+import { fmtDateTime, versionStamp, toFa, dayStamp } from './jalali.js';
 const PARTS = [
   ['records', 'ثبت‌ها (خودروها، ثبت‌ها، اپراتورها)', ['vehicles', 'movements', 'operators'], 'movements'],
   ['identifications', 'شناسایی‌ها', ['identifications'], 'identifications'],
@@ -57,7 +57,7 @@ registerRoute('admin-backup', {
       const r = await modal({ title: 'چه چیزهایی در پشتیبان باشد؟', html: PARTS.map(p => chk('b_' + p[0], p[1])).join(''), buttons: [{ label: 'ساخت', value: 'ok', primary: true }, { label: 'انصراف', value: null }], onValidate: v => (PARTS.some(p => v['b_' + p[0]]) ? '' : 'حداقل یک مورد را انتخاب کنید.') });
       if (r.v !== 'ok') return;
       const keys = ALL.filter(k => r.vals['b_' + k]), o = await buildBackup(keys); await setSetting('last_backup_at', Date.now());
-      await offerFile('پشتیبان', `vehicle-scan-backup-${versionStamp()}.json`, textBlob(JSON.stringify(o))); routes['admin-backup'].render(el);
+      await offerFile('پشتیبان', `poshtinan-report-${dayStamp()}.json`, textBlob(JSON.stringify(o))); routes['admin-backup'].render(el);
     };
     $('#rf', el).onchange = async e => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;

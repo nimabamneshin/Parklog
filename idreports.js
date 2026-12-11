@@ -2,9 +2,9 @@ import { registerRoute, addMenu, $, esc, toast, modal, confirmBox } from './core
 import { getAll, put } from './db.js';
 import { requireAdmin } from './auth.js';
 import { bindDate } from './datepick.js';
-import { offerFile } from './files.js';
+import { offerFile, printHtml } from './files.js';
 import { normalizeVin } from './targets.js';
-import { fmtDate, fmtTime, fmtDateTime, parseJalali, toFa } from './jalali.js';
+import { fmtDate, fmtTime, fmtDateTime, parseJalali, toFa, dayStamp } from './jalali.js';
 const TL = { shahin: 'شاهین', quick: 'کوییک' }, tl = t => TL[t] || 'نامشخص', resTxt = r => (r.inT ? 'جزو لیست هدف' : 'خارج از لیست هدف');
 const loadXlsx = () => new Promise(r => {
   if (window.XLSX) return r(window.XLSX);
@@ -50,7 +50,7 @@ async function exportXlsx(rows) {
     X.utils.book_append_sheet(wb, ws, 'شناسایی‌ها');
   }
   if (mode === 'sheet' || mode === 'only') { const w = X.utils.aoa_to_sheet(sr); w['!cols'] = [{ wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 14 }]; X.utils.book_append_sheet(wb, w, 'خلاصه'); }
-  await offerFile('گزارش شناسایی‌ها (Excel)', `vehicle-scan-identify-report-${new Date().toISOString().slice(0, 10)}.xlsx`, new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  await offerFile('گزارش شناسایی‌ها (Excel)', `gozaresh-scan-${dayStamp()}.xlsx`, new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 function printReport(rows) {
   let st = document.getElementById('printStyle');
@@ -62,7 +62,7 @@ function printReport(rows) {
   const g = !!G.group; let prev = null, body = '';
   sorted(rows).forEach((r, i) => { if (g && gkey(r) !== prev) { prev = gkey(r); body += `<tr class="gh"><td colspan="${cols.length}">${esc(prev)}</td></tr>`; } body += '<tr>' + cells(r, i).map((c, j) => `<td${j === 1 ? ' dir="ltr"' : ''}>${esc(c)}</td>`).join('') + '</tr>'; });
   pa.innerHTML = `<h2 style="color:#E65100;margin:0 0 4px">گزارش شناسایی خودروها</h2><div style="margin-bottom:8px">تعداد: ${toFa(rows.length)} — تاریخ تهیه: ${fmtDateTime(Date.now())}</div><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${statsHtml(statRows(stats(rows)))}`;
-  setTimeout(() => window.print(), 150);
+  printHtml();
 }
 registerRoute('id-reports', {
   title: 'گزارش شناسایی‌ها', admin: true,

@@ -14,11 +14,11 @@ registerRoute('backup', soon('پشتیبان'));
 registerRoute('settings', {
   title: 'تنظیمات', admin: true,
   render: async el => {
-    el.innerHTML = `<div class="card"><label>نام اپراتور این دستگاه</label><input id="opName" value="${esc(await getSetting('device_operator_name', ''))}">
+    el.innerHTML = `<div class="card"><label>نام اپراتور این دستگاه</label><input id="opName" value="${esc(await getSetting('device_operator_name', ''))}"><label>نام انگلیسی</label><input id="opEn" class="ltr" autocapitalize="none" value="${esc(await getSetting('device_operator_name_en', ''))}">
       <p class="muted">شناسهٔ دستگاه: <b class="ltr">${esc(await getSetting('device_operator_id'))}</b></p>
       <button class="btn" id="saveName">ذخیرهٔ نام</button></div>
       <div class="card"><button class="btn sec" id="chPw">تغییر رمز مدیر</button></div>`;
-    $('#saveName', el).onclick = async () => { const n = $('#opName', el).value.trim().replace(/\s+/g, ' '); if (n.length < 3) return toast('نام و نام خانوادگی را کامل بنویسید.'); await saveName(n); toast('ذخیره شد'); };
+    $('#saveName', el).onclick = async () => { const n = $('#opName', el).value.trim().replace(/\s+/g, ' '); const en = slug($('#opEn', el).value); if (n.length < 3) return toast('نام و نام خانوادگی را کامل بنویسید.'); if (en.length < 3) return toast('نام انگلیسی را با حروف انگلیسی بنویسید.'); await saveName(n); await setSetting('device_operator_name_en', en); toast('ذخیره شد'); };
     $('#chPw', el).onclick = async () => { if (await changePassword()) toast('رمز تغییر کرد'); };
   }
 });
@@ -32,14 +32,17 @@ async function saveName(n) {
   await setSetting('device_operator_name', n); await setSetting('device_operator_name_at', now);
   await put('operators', { id, displayName: n, nameAt: now });
 }
+const slug = s => String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 async function ensureName() {
-  if (await getSetting('device_operator_name')) return;
+  const hasName = await getSetting('device_operator_name'), hasEn = await getSetting('device_operator_name_en');
+  if (hasName && hasEn) return;
   const r = await modal({
-    title: 'نام و نام خانوادگی', buttons: [{ label: 'تأیید', value: 'ok', primary: true }],
-    html: '<label>نام</label><input id="fn" autocomplete="off"><label>نام خانوادگی</label><input id="ln" autocomplete="off">',
-    onValidate: v => (v.fn.trim().length < 2 || v.ln.trim().length < 2 ? 'نام و نام خانوادگی را کامل بنویسید.' : '')
+    title: hasName ? 'نام انگلیسی' : 'نام و نام خانوادگی', buttons: [{ label: 'تأیید', value: 'ok', primary: true }],
+    html: (hasName ? '' : '<label>نام</label><input id="fn" autocomplete="off"><label>نام خانوادگی</label><input id="ln" autocomplete="off">') + '<label>نام و نام خانوادگی انگلیسی</label><input id="en" class="ltr" autocomplete="off" autocapitalize="none">',
+    onValidate: v => (!hasName && (v.fn.trim().length < 2 || v.ln.trim().length < 2) ? 'نام و نام خانوادگی را کامل بنویسید.' : slug(v.en).length < 3 ? 'نام انگلیسی را با حروف انگلیسی بنویسید.' : '')
   });
-  await saveName(`${r.vals.fn.trim()} ${r.vals.ln.trim()}`.replace(/\s+/g, ' '));
+  if (!hasName) await saveName(`${r.vals.fn.trim()} ${r.vals.ln.trim()}`.replace(/\s+/g, ' '));
+  await setSetting('device_operator_name_en', slug(r.vals.en));
 }
 
 const drawer = $('#drawer'), scrim = $('#scrim');

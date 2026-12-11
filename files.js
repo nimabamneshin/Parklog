@@ -1,3 +1,4 @@
+import { dayStamp } from './jalali.js';
 import { toast, modal } from './core.js';
 export function downloadBlob(name, blob) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -21,4 +22,9 @@ export const readText = file => new Promise((res, rej) => { const r = new FileRe
 export const readBuffer = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsArrayBuffer(file); });
 export function loadScript(src) {
   return new Promise((res, rej) => { if (document.querySelector(`script[data-src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = res; s.onerror = () => rej(new Error('فایل ' + src + ' پیدا نشد')); document.head.appendChild(s); });
+}
+export function printHtml() {
+  const t0 = document.title; document.title = 'gozaresh-scan-' + dayStamp();
+  window.onafterprint = () => { document.title = t0; };
+  setTimeout(() => window.print(), 150);
 }

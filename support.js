@@ -2,7 +2,7 @@ import { registerRoute, $, esc, toast, modal } from './core.js';
 import { getSetting, getAll } from './db.js';
 import { readText, offerFile, textBlob } from './files.js';
 import { parseTargetText, parseTargetObject, confirmAndApplyTargets } from './targets.js';
-import { versionStamp } from './jalali.js';
+import { dayStamp } from './jalali.js';
 const handlers = {};
 export const registerFileHandler = (ext, fn) => { handlers[ext] = fn; };
 const info = (t, m) => modal({ title: t, html: `<p>${m}</p>`, buttons: [{ label: 'باشه', value: 'ok', primary: true }] });
@@ -37,7 +37,7 @@ export async function buildIdentifyExport() {
 registerRoute('backup', {
   title: 'پشتیبان',
   render: async el => {
-    const [{ id, o }, { o: q }] = await Promise.all([buildOperatorExport(), buildIdentifyExport()]), day = versionStamp().slice(0, 8);
+    const [{ id, o }, { o: q }] = await Promise.all([buildOperatorExport(), buildIdentifyExport()]), en = (await getSetting('device_operator_name_en')) || id;
     el.innerHTML = `<div class="card"><b>بارگذاری فایل لیست اهداف</b>
       <input type="file" id="f" accept=".json,.csv,.txt,.xlsx,.xls"></div>
       <div class="card"><b>ثبت خودرو</b><p>تعداد ثبت‌های این دستگاه: <b>${o.recordCount}</b></p>
@@ -45,7 +45,7 @@ registerRoute('backup', {
       <div class="card"><b>شناسایی خودرو</b><p>تعداد شناسایی‌های این دستگاه: <b>${q.recordCount}</b></p>
       <button class="btn" id="outId" ${q.recordCount ? '' : 'disabled'}>ذخیره / ارسال فایل شناسایی‌ها برای مدیر</button></div>`;
     $('#f', el).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await processFile(f); } catch (err) { info('خطا', esc(err.message || 'فایل خوانده نشد.')); } };
-    $('#out', el).onclick = () => offerFile('فایل ثبت‌های این دستگاه', `vehicle-scan-${id}-${day}.json`, textBlob(JSON.stringify(o, null, 2)));
-    $('#outId', el).onclick = () => offerFile('فایل شناسایی‌های این دستگاه', `vehicle-scan-identify-${id}-${day}.json`, textBlob(JSON.stringify(q, null, 2)));
+    $('#out', el).onclick = () => offerFile('فایل ثبت‌های این دستگاه', `${en}-${dayStamp()}.json`, textBlob(JSON.stringify(o, null, 2)));
+    $('#outId', el).onclick = () => offerFile('فایل شناسایی‌های این دستگاه', `${en}-identify-${dayStamp()}.json`, textBlob(JSON.stringify(q, null, 2)));
   }
 });

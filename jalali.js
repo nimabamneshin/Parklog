@@ -38,3 +38,4 @@ export function parseJalali(str, endOfDay = false) {
 }
 
 export function versionStamp(ms = Date.now()) { const d = new Date(ms); const [y, m, dd] = toJalali(d.getFullYear(), d.getMonth()+1, d.getDate()); return `${y}${p2(m)}${p2(dd)}-${p2(d.getHours())}${p2(d.getMinutes())}`; }
+export function dayStamp(ms = Date.now()) { const d = new Date(ms); const [y, m, dd] = toJalali(d.getFullYear(), d.getMonth() + 1, d.getDate()); return `${y}-${p2(m)}-${p2(dd)}`; }
