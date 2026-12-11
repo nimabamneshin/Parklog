@@ -36,7 +36,7 @@ async function ensureName() {
   if (await getSetting('device_operator_name')) return;
   const r = await modal({
     title: 'نام و نام خانوادگی', buttons: [{ label: 'تأیید', value: 'ok', primary: true }],
-    html: '<p class="muted">فقط همین یک بار پرسیده می‌شود. ثبت‌ها و گزارش‌ها با همین نام می‌روند.</p><label>نام</label><input id="fn" autocomplete="off"><label>نام خانوادگی</label><input id="ln" autocomplete="off">',
+    html: '<label>نام</label><input id="fn" autocomplete="off"><label>نام خانوادگی</label><input id="ln" autocomplete="off">',
     onValidate: v => (v.fn.trim().length < 2 || v.ln.trim().length < 2 ? 'نام و نام خانوادگی را کامل بنویسید.' : '')
   });
   await saveName(`${r.vals.fn.trim()} ${r.vals.ln.trim()}`.replace(/\s+/g, ' '));

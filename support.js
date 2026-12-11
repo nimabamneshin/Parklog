@@ -38,7 +38,7 @@ registerRoute('backup', {
   title: 'پشتیبان',
   render: async el => {
     const [{ id, o }, { o: q }] = await Promise.all([buildOperatorExport(), buildIdentifyExport()]), day = versionStamp().slice(0, 8);
-    el.innerHTML = `<div class="card"><b>بارگذاری فایل لیست اهداف</b><p class="muted">فایلی که مدیر فرستاده را انتخاب کنید (نوعش خودکار تشخیص داده می‌شود).</p>
+    el.innerHTML = `<div class="card"><b>بارگذاری فایل لیست اهداف</b>
       <input type="file" id="f" accept=".json,.csv,.txt,.xlsx,.xls"></div>
       <div class="card"><b>ثبت خودرو</b><p>تعداد ثبت‌های این دستگاه: <b>${o.recordCount}</b></p>
       <button class="btn" id="out" ${o.recordCount ? '' : 'disabled'}>ذخیره / ارسال فایل ثبت‌ها برای مدیر</button></div>

@@ -9,7 +9,7 @@ function showScan(el, note = '') {
     <div class="card"><label>یا شمارهٔ شاسی را بنویسید</label><input id="vin" class="ltr" autocapitalize="characters" autocomplete="off">
     <div class="muted" id="note">${esc(note)}</div><button class="btn" id="go" style="margin-top:12px;width:100%">شناسایی</button></div>`;
   const inp = $('#vin', el);
-  $('#sc', el).onclick = async () => { const v = await openScanner(); if (v) { inp.value = normalizeVin(v) || v; $('#note', el).textContent = 'شماره خوانده شد؛ بررسی کنید و اگر لازم است اصلاح کنید.'; } };
+  $('#sc', el).onclick = async () => { const v = await openScanner(); if (v) { inp.value = normalizeVin(v) || v; } };
   const next = () => { const vin = normalizeVin(inp.value); if (!vinValid(vin)) return toast('شمارهٔ شاسی باید ۵ تا ۲۵ حرف و عدد باشد.', 3500); showResult(el, vin); };
   $('#go', el).onclick = next; inp.onkeydown = e => { if (e.key === 'Enter') next(); };
 }

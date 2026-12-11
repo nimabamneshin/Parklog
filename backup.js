@@ -50,8 +50,8 @@ registerRoute('admin-backup', {
   render: async el => {
     const last = await getSetting('last_backup_at'), snaps = await getSetting('safety_snapshots', []);
     el.innerHTML = `<div class="card"><b>آخرین پشتیبان:</b> ${last ? fmtDateTime(last) : '<b style="color:#C62828">هرگز گرفته نشده</b>'}
-      <p class="muted">توصیه: هر روز یک پشتیبان بگیرید و فایل را جایی غیر از همین گوشی هم نگه دارید.</p><button class="btn" id="mk" style="width:100%">ساخت پشتیبان</button></div>
-      <div class="card"><b>بازیابی (جایگزینی)</b><p class="muted">بخش‌هایی که انتخاب می‌کنید با محتوای فایل عوض می‌شوند. قبل از آن خودکار یک نسخهٔ ایمنی ساخته می‌شود.</p><input type="file" id="rf" accept=".json"></div>
+      <button class="btn" id="mk" style="width:100%">ساخت پشتیبان</button></div>
+      <div class="card"><b>بازیابی (جایگزینی)</b><input type="file" id="rf" accept=".json"></div>
       <div class="card"><button class="btn sec" id="undo" ${snaps.length ? '' : 'disabled'} style="width:100%">برگرداندن به وضعیت قبل از آخرین بازیابی</button>${snaps.length ? `<p class="muted">نسخهٔ ایمنی: ${fmtDateTime(snaps[0].at)}</p>` : ''}</div>`;
     $('#mk', el).onclick = async () => {
       const r = await modal({ title: 'چه چیزهایی در پشتیبان باشد؟', html: PARTS.map(p => chk('b_' + p[0], p[1])).join(''), buttons: [{ label: 'ساخت', value: 'ok', primary: true }, { label: 'انصراف', value: null }], onValidate: v => (PARTS.some(p => v['b_' + p[0]]) ? '' : 'حداقل یک مورد را انتخاب کنید.') });

@@ -167,10 +167,11 @@ registerRoute('import-operators', {
   title: 'ورود فایل اپراتورها', admin: true,
   render: async el => {
     const draw = async (res = []) => {
+      const opn = new Map((await getAll('operators')).map(o => [o.id, o.displayName || '']));
       const b = (await getAll('importBatches')).filter(x => x.kind === 'operator-json' || x.kind === 'identify-json').sort((a, c) => c.importedAt - a.importedAt);
-      el.innerHTML = `<div class="card"><label>فایل‌های JSON اپراتورها (ثبت‌ها یا شناسایی‌ها، چند فایل همزمان)</label><input type="file" id="f" accept=".json" multiple></div><div id="res">${res.map(statHtml).join('')}</div>
+      el.innerHTML = `<div class="card"><label>فایل‌های JSON اپراتورها</label><input type="file" id="f" accept=".json" multiple></div><div id="res">${res.map(statHtml).join('')}</div>
         <h3 style="color:var(--od)">سابقهٔ ورود فایل‌ها</h3>` + (b.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:100%;font-size:14px"><tr style="background:var(--ol)"><th>فایل</th><th>نوع</th><th>زمان</th><th>اپراتور</th><th>کل</th><th>جدید</th><th>تکراری</th><th>نامعتبر</th><th>خودروی جدید</th><th></th></tr>`
-        + b.map(x => `<tr style="border-bottom:1px solid #eee"><td class="ltr">${esc(x.sourceFileName)}</td><td>${x.kind === 'identify-json' ? 'شناسایی' : 'ثبت'}</td><td>${fmtDateTime(x.importedAt)}</td><td class="ltr">${esc(x.sourceOperatorId || '')}</td><td>${x.totalRecords}</td><td>${x.newRecords}</td><td>${x.duplicateRecords}</td><td>${x.invalidRecords}</td><td>${x.newVehicles}</td><td><button class="btn sec" data-b="${x.id}">حذف</button></td></tr>`).join('') + '</table></div>' : '<div class="muted">هنوز فایلی وارد نشده است.</div>')
+        + b.map(x => `<tr style="border-bottom:1px solid #eee"><td class="ltr">${esc(x.sourceFileName)}</td><td>${x.kind === 'identify-json' ? 'شناسایی' : 'ثبت'}</td><td>${fmtDateTime(x.importedAt)}</td><td>${esc(opn.get(x.sourceOperatorId) || '')}</td><td>${x.totalRecords}</td><td>${x.newRecords}</td><td>${x.duplicateRecords}</td><td>${x.invalidRecords}</td><td>${x.newVehicles}</td><td><button class="btn sec" data-b="${x.id}">حذف</button></td></tr>`).join('') + '</table></div>' : '<div class="muted">هنوز فایلی وارد نشده است.</div>')
         + '<button class="btn sec" id="rst" style="width:100%;margin-top:18px">پاک‌کردن همهٔ اطلاعات برنامه</button>';
       $('#f', el).onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; draw(await importOperatorFiles(fs)); };
       el.querySelectorAll('[data-b]').forEach(btn => btn.onclick = async () => {

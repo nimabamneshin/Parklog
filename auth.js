@@ -32,7 +32,7 @@ export async function requireAdmin() {
   if (Date.now() < until) return true;
   if (!(await hasPassword())) {
     const r = await modal({
-      title: 'تعیین رمز مدیر', html: '<p class="muted">برای بار اول، کد راه‌اندازی محرمانه را وارد و یک رمز تعیین کنید.</p>' + field('code', 'کد راه‌اندازی', 'text') + field('p1', 'رمز جدید (حداقل ۴ کاراکتر)') + field('p2', 'تکرار رمز'),
+      title: 'تعیین رمز مدیر', html: field('code', 'کد راه‌اندازی', 'text') + field('p1', 'رمز جدید (حداقل ۴ کاراکتر)') + field('p2', 'تکرار رمز'),
       onValidate: async v => {
         if (await sha256(v.code.trim()) !== SETUP_CODE_HASH) return 'کد راه‌اندازی درست نیست.';
         if (v.p1.length < 4) return 'رمز خیلی کوتاه است.';

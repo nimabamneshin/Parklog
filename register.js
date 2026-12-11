@@ -12,7 +12,7 @@ function showScan(el, note = '') {
     <div class="card"><label>یا شمارهٔ شاسی را بنویسید</label><input id="vin" class="ltr" autocapitalize="characters" autocomplete="off">
     <div class="muted" id="note">${esc(note)}</div><button class="btn" id="go" style="margin-top:12px;width:100%">ادامه</button></div>`;
   const inp = $('#vin', el);
-  $('#sc', el).onclick = async () => { const v = await openScanner(); if (v) { inp.value = normalizeVin(v) || v; $('#note', el).textContent = 'شماره خوانده شد؛ بررسی کنید و اگر لازم است اصلاح کنید.'; } };
+  $('#sc', el).onclick = async () => { const v = await openScanner(); if (v) { inp.value = normalizeVin(v) || v; } };
   const next = () => { const vin = normalizeVin(inp.value); if (!vinValid(vin)) return toast('شمارهٔ شاسی باید ۵ تا ۲۵ حرف و عدد باشد.', 3500); showForm(el, vin); };
   $('#go', el).onclick = next; inp.onkeydown = e => { if (e.key === 'Enter') next(); };
 }
@@ -24,7 +24,7 @@ async function showForm(el, vin) {
   let type = target?.vehicleType || veh[0]?.vehicleType || last?.vehicleType || null;
   const bar = target ? `<div style="background:#2E7D32;color:#fff;padding:12px;border-radius:12px;font-weight:700">این خودرو در لیست هدف قرار دارد.</div>`
     : `<div style="background:#C62828;color:#fff;padding:12px;border-radius:12px;font-weight:700">این خودرو در لیست هدف قرار ندارد.${hasList ? '' : '<div style="font-weight:400;font-size:14px">(هنوز لیست هدفی بارگذاری نشده است.)</div>'}</div>`;
-  const lastBox = last ? `<div class="card" style="background:#FFF3E0">آخرین ثبت: <b>${esc(last.primaryLocationName)}${last.secondaryLocationName ? ' ‹ ' + esc(last.secondaryLocationName) : ''}</b><br><span class="muted">${fmtDateTime(last.timestamp)} — ثبت جدید به تاریخچه اضافه می‌شود.</span></div>` : '';
+  const lastBox = last ? `<div class="card" style="background:#FFF3E0">آخرین ثبت: <b>${esc(last.primaryLocationName)}${last.secondaryLocationName ? ' ‹ ' + esc(last.secondaryLocationName) : ''}</b><br><span class="muted">${fmtDateTime(last.timestamp)}</span></div>` : '';
   el.innerHTML = `<div class="card"><div class="muted">شمارهٔ شاسی</div><b class="ltr" style="font-size:20px;display:block">${esc(vin)}</b>${vin.length !== 17 ? '<div class="muted">توجه: طول شماره ۱۷ نیست. اگر درست است ادامه دهید.</div>' : ''}</div>${bar}${lastBox}
     <label>نوع خودرو</label><div class="row" style="margin-top:0"><button class="btn" data-t="shahin"></button><button class="btn" data-t="quick"></button></div>
     <label>محل اصلی پارک</label><select id="loc"><option value="">انتخاب کنید</option>${locs.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>

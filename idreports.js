@@ -1,6 +1,7 @@
 import { registerRoute, addMenu, $, esc, toast, modal, confirmBox } from './core.js';
 import { getAll, put } from './db.js';
 import { requireAdmin } from './auth.js';
+import { bindDate } from './datepick.js';
 import { offerFile } from './files.js';
 import { normalizeVin } from './targets.js';
 import { fmtDate, fmtTime, fmtDateTime, parseJalali, toFa } from './jalali.js';
@@ -70,7 +71,7 @@ registerRoute('id-reports', {
     const [ids, ops] = await Promise.all([getAll('identifications'), getAll('operators')]);
     const nm = new Map(ops.map(o => [o.id, o.displayName || '']));
     const dup = new Map(); for (const n of nm.values()) if (n) dup.set(n, (dup.get(n) || 0) + 1);
-    const label = id => { const n = nm.get(id); return n ? (dup.get(n) > 1 ? `${n} (${id})` : n) : id || ''; };
+    const label = id => nm.get(id) || 'نامشخص';
     const all = ids.filter(x => !x.deleted).map(x => ({ id: x.id, rec: x, vin: x.vin, type: x.vehicleType || null, inT: !!x.inTargetList, ts: x.timestamp, opId: x.operatorId, op: label(x.operatorId) }));
     const O = [...new Set(all.map(r => r.opId))].map(id => [id, label(id)]);
     el.innerHTML = `<details class="card" open><summary><b>فیلترها</b></summary>
@@ -78,7 +79,7 @@ registerRoute('id-reports', {
       <label>نوع خودرو</label><select id="type"><option value="">همه</option><option value="shahin">شاهین</option><option value="quick">کوییک</option></select>
       <label>نتیجه</label><select id="res"><option value="">همه</option><option value="in">جزو لیست هدف</option><option value="out">خارج از لیست هدف</option></select>
       <label>اپراتور</label><select id="op"><option value="">همه</option>${O.map(([i, n]) => `<option value="${esc(i)}">${esc(n)}</option>`).join('')}</select>
-      <label>از تاریخ (مثل ۱۴۰۵/۰۹/۰۱)</label><input id="from"><label>تا تاریخ</label><input id="to">
+      <label>از تاریخ</label><input id="from"><label>تا تاریخ</label><input id="to">
       <label>گروه‌بندی</label><select id="group"><option value="">بدون</option><option value="type">نوع خودرو</option><option value="res">نتیجه</option><option value="op">اپراتور</option></select></details>
       <div class="row"><button class="btn" id="xl">Excel</button><button class="btn" id="pdf">PDF / چاپ</button></div><div id="cnt" class="muted" style="margin:8px 0"></div><div id="stats"></div><div id="list"></div>`;
     const refresh = () => {
@@ -93,6 +94,7 @@ registerRoute('id-reports', {
       $('#list', el).innerHTML = h || '<div class="card">موردی پیدا نشد.</div>';
     };
     ['vin', 'type', 'res', 'op', 'from', 'to', 'group'].forEach(k => { $('#' + k, el).oninput = e => { G[k] = e.target.value; refresh(); }; });
+    bindDate($('#from', el), true); bindDate($('#to', el), true);
     $('#xl', el).onclick = () => exportXlsx(filt(all));
     $('#pdf', el).onclick = () => printReport(filt(all));
     $('#list', el).onclick = async e => {
