@@ -1,4 +1,4 @@
-const CACHE = 'vehicle-scan-v11';
+const CACHE = 'vehicle-scan-v13';
 const CORE = ['./','index.html','manifest.webmanifest','config.js','app.css','app.js','core.js','db.js','jalali.js','auth.js','files.js','locations.js','places.js','targets.js','scan.js','support.js','register.js','identify.js','stats.js','import.js','reports.js','datepick.js','idreports.js','backup.js','icon-192.png','icon-512.png','xlsx.full.min.js','barcode-reader.js','Vazirmatn.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
